@@ -1,5 +1,5 @@
 // See LICENSE.TT for license details.
-package boom.exu
+package boom.v3.exu
 
 import chisel3._
 import chisel3.util._
@@ -8,14 +8,14 @@ import chisel3.experimental._
 import org.chipsalliance.cde.config.Parameters
 import freechips.rocketchip.rocket.{VConfig}
 
-import boom.exu.FUConstants._
-import boom.common._
-import boom.exu._
-import boom.util._
-import boom.lsu.{LSUExeIO}
+import boom.v3.exu.FUConstants._
+import boom.v3.common._
+import boom.v3.exu._
+import boom.v3.util._
+import boom.v3.lsu.{LSUExeIO}
 
 import hardfloat._
-import boom.exu.OviScoreboard // moved the SB to a different file
+import boom.v3.exu.OviScoreboard // moved the SB to a different file
 import chisel3.dontTouch // this is for debugging purposes
 
 class EnhancedFuncUnitReq(xLen: Int, vLen: Int)(implicit p: Parameters) extends Bundle {
@@ -37,7 +37,7 @@ class OviWrapper(implicit p: Parameters) extends BoomModule
     val fcsr_rm = Input(UInt(3.W))
     val vstart = Input(UInt(log2Ceil(vLen+1).W))
 
-    val vGenIO = Flipped(new boom.lsu.VGenIO)
+    val vGenIO = Flipped(new boom.v3.lsu.VGenIO)
 
     val debug_wb_vec_valid = Output(Bool())
     val debug_wb_vec_wdata = Output(UInt((vLen * 8).W))

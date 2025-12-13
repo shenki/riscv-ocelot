@@ -1,5 +1,5 @@
 // See LICENSE.TT for license details.
-package boom.exu
+package boom.v3.exu
 
 import chisel3._
 import chisel3.util._
@@ -7,7 +7,7 @@ import chisel3.util._
 import org.chipsalliance.cde.config.Parameters
 import freechips.rocketchip.rocket.{VConfig}
 
-import boom.exu.FUConstants._
+import boom.v3.exu.FUConstants._
 
 class StoreWalker(override val VLEN: Int, override val DMEM_WIDTH: Int)(implicit p: Parameters)
 extends Module with VecLSGenConstants {

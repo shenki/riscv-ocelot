@@ -1,5 +1,5 @@
 // See LICENSE.TT for license details.
-package boom.exu
+package boom.v3.exu
 
 import chisel3._
 import chisel3.util._

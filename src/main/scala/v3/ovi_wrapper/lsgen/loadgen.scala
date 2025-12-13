@@ -1,5 +1,5 @@
 // See LICENSE.TT for license details.
-package boom.exu
+package boom.v3.exu
 
 import chisel3._
 import chisel3.util._
@@ -7,50 +7,49 @@ import chisel3.util._
 import org.chipsalliance.cde.config.Parameters
 import freechips.rocketchip.rocket.{VConfig}
 
-import boom.exu.FUConstants._
-import boom.common._
-import boom.exu._
-import boom.util._
+import boom.v3.exu.FUConstants._
+import boom.v3.common._
+import boom.v3.exu._
+import boom.v3.util._
 
 import chisel3.dontTouch // this is for debugging purposes
 
-class StorePacket(override val VLEN: Int, override val DMEM_WIDTH: Int)(implicit p: Parameters)
+class LoadPacket(override val VLEN: Int, override val DMEM_WIDTH: Int)(implicit p: Parameters)
 extends Bundle with VecLSGenConstants {
-  val addr     = UInt(64.W)
-  val data     = UInt(DMEM_WIDTH.W)
-  val mem_size = UInt(log2Ceil(DMEM_WIDTH/8).W) // bytes to store
-  val sb_id    = UInt(5.W) // store buffer id
-  val is_fake  = Bool()    // must ignore (since BOOM doesn't support masked stores)
+  val addr       = UInt(64.W)
+  val v_reg      = UInt(5.W)
+  val el_id      = UInt(EL_ID_W.W)
+  val el_off     = UInt(6.W)
+  val el_count   = UInt(7.W)
+  val sb_id      = UInt(5.W)
+  val mask_data  = UInt(64.W)
+  val mask_valid = Bool()
+  val is_fake    = Bool() // not significant (all masked off or el_count is 0)
   val misaligned = Bool()
-  val last     = Bool()    // last element in sequence
-  val uop      = new MicroOp()
+  val last       = Bool()
+  val dir        = Bool() // for padding of return data
+  val is_fof     = Bool()
+  val uop        = new MicroOp()
 }
 
-// Store Generator for OVI
-// holds all the store generators for OVI
-class StoreGen(override val VLEN: Int, override val DMEM_WIDTH: Int)(implicit p: Parameters)
+// Load Generator for OVI
+// holds all the load generators for OVI
+class LoadGen(override val VLEN: Int, override val DMEM_WIDTH: Int)(implicit p: Parameters)
 extends Module with VecLSGenConstants {
   // ======== Input-Output Ports ========
   val io = IO(new Bundle {
     // start config signals
     val start = Flipped(DecoupledIO(new ConfigInfo(VLEN, DMEM_WIDTH)))
-    // mask/index interface (for masked/indexed stores)
+    // mask/index interface (for masked/indexed loads)
     val mask_idx = new Bundle {
       val ready = Output(Bool())
       val valid = Input(Bool())
       val data  = Input(UInt((MASK_W+2).W))
     }
-    // store data interface (from VDB)
-    val vdb_data = new Bundle {
-      val read_bytes  = Output(UInt(VDB_R_SIZE_BYTES.W)) // like a ready signal
-      val read_all    = Output(Bool())
-      val valid_bytes = Input(UInt(VDB_R_SIZE_BYTES.W))  // like a valid signal
-      val data        = Input(UInt(DMEM_WIDTH.W))
-    }
     // kill signal (used to reset the FSM)
     val kill = Input(Bool())
-    // store process FSM outputs (packet info)
-    val store_packet = DecoupledIO(new StorePacket(VLEN, DMEM_WIDTH))
+    // load process FSM outputs (packet info)
+    val load_packet = DecoupledIO(new LoadPacket(VLEN, DMEM_WIDTH))
     // status signal
     val gen_active = Output(Bool())
   })
@@ -70,61 +69,56 @@ extends Module with VecLSGenConstants {
 
   // control signals
   val bypassable = (config_info.vl === 0.U) || (config_info.vstart >= config_info.vl)
-  val packable   = (config_info.stride_is_1 && config_info.is_good_seg && !config_info.is_mask)
-  val skipable   = (config_info.is_mask  && !config_info.is_index)
-  val walkable   = (!config_info.is_mask ||  config_info.is_index)
+  val packable   = (config_info.is_good_stride && config_info.is_good_seg)
+  val skipable   = (config_info.is_mask && !config_info.is_index)
+  val walkable   = !(config_info.is_mask && !config_info.is_index)
 
   // to force and not pack across segments to reduce hardware complexity (ckicken bit)
+  // this will also make segments pack in a positive unit stride manner
   val use_seg_constraint = (config_info.seg_count > 1.U)
 
-  // ======== Store Generators ========
+  // ======== Load Generators ========
 
   // --- packer ---
-  val packer = Module(new StorePacker(VLEN, DMEM_WIDTH))
+  val packer = Module(new LoadPacker(VLEN, DMEM_WIDTH))
   // start config
   packer.io.start.bits  := config_info
   packer.io.use_seg_constraint := use_seg_constraint
-  // vdb data
-  packer.io.vdb_data.valid_bytes := io.vdb_data.valid_bytes
-  packer.io.vdb_data.data        := io.vdb_data.data
+  // mask config
+  packer.io.mask.valid     := io.mask_idx.valid
+  packer.io.mask.mask_data := io.mask_idx.data(MASK_W-1, 0) // data only
   // kill signal
   packer.io.kill := io.kill
-  // store packet
-  packer.io.store_packet.ready := io.store_packet.ready
+  // load packet
+  packer.io.load_packet.ready := io.load_packet.ready
 
   // --- skipper ---
-  val skipper = Module(new StoreSkipper(VLEN, DMEM_WIDTH))
+  val skipper = Module(new LoadSkipper(VLEN, DMEM_WIDTH))
   // start config
   skipper.io.start.bits  := config_info
   skipper.io.use_seg_constraint := use_seg_constraint
   // mask config
   skipper.io.mask.valid     := io.mask_idx.valid
   skipper.io.mask.mask_data := io.mask_idx.data(MASK_W-1, 0) // data only
-  // vdb data
-  skipper.io.vdb_data.valid_bytes := io.vdb_data.valid_bytes
-  skipper.io.vdb_data.data        := io.vdb_data.data
   // kill signal
   skipper.io.kill := io.kill
-  // store packet
-  skipper.io.store_packet.ready := io.store_packet.ready
+  // load packet
+  skipper.io.load_packet.ready := io.load_packet.ready
 
   // --- walker ---
-  val walker = Module(new StoreWalker(VLEN, DMEM_WIDTH))
+  val walker = Module(new LoadWalker(VLEN, DMEM_WIDTH))
   // start config
   walker.io.start.bits  := config_info
+  walker.io.use_seg_constraint := use_seg_constraint
   // index config
   walker.io.index.valid       := io.mask_idx.valid
   walker.io.index.index_value := io.mask_idx.data(MASK_W-1, 0).asSInt // idx val
-  walker.io.index.mask_bit    := io.mask_idx.data(MASK_W)      // mask bit
-  walker.io.index.last_index  := io.mask_idx.data(MASK_W+1)    // last bit
-  walker.io.use_seg_constraint := use_seg_constraint
-  // vdb data
-  walker.io.vdb_data.valid_bytes := io.vdb_data.valid_bytes
-  walker.io.vdb_data.data        := io.vdb_data.data
+  walker.io.index.mask_bit    := io.mask_idx.data(MASK_W)             // mask bit
+  walker.io.index.last_index  := io.mask_idx.data(MASK_W+1)           // last bit
   // kill signal
   walker.io.kill := io.kill
-  // store packet
-  walker.io.store_packet.ready := io.store_packet.ready
+  // load packet
+  walker.io.load_packet.ready := io.load_packet.ready
 
   // ======== Start Mux ========
 
@@ -158,55 +152,53 @@ extends Module with VecLSGenConstants {
   // ======== Outputs ========
 
   // bypass packet: had to do this because of chisel binding conflicts
-  val bypass_packet = Wire(new StorePacket(VLEN, DMEM_WIDTH))
+  val bypass_packet = Wire(new LoadPacket(VLEN, DMEM_WIDTH))
   bypass_packet.addr       := DontCare
-  bypass_packet.data       := DontCare
-  bypass_packet.mem_size   := 0.U      // this doesnt make a lot of sense cuz its in log domain but its just like a "default" value
+  bypass_packet.v_reg      := DontCare
+  bypass_packet.el_id      := DontCare
+  bypass_packet.el_off     := DontCare
+  bypass_packet.el_count   := config_info.vl // should be 0 if bypassable
   bypass_packet.sb_id      := config_info.sb_id
-  bypass_packet.is_fake    := true.B   // fake store
+  bypass_packet.mask_data  := DontCare
+  bypass_packet.mask_valid := DontCare
+  bypass_packet.is_fake    := true.B         // fake load
   bypass_packet.misaligned := DontCare
-  bypass_packet.last       := true.B   // assert end
+  bypass_packet.last       := true.B         // assert end
   bypass_packet.uop        := config_info.uop
-  
-  // BYPASS case (no output but assert last)
+  bypass_packet.dir        := DontCare
+  bypass_packet.is_fof     := config_info.is_fof 
+
+  // BYPASS case (no output but assert last and el_count = 0)
   when (state === State.BYPASS) {
-    io.start.ready         := false.B
-    io.mask_idx.ready      := false.B
-    io.vdb_data.read_bytes := 0.U
-    io.vdb_data.read_all   := false.B
-    io.store_packet.valid  := true.B
-    io.store_packet.bits   := bypass_packet
-    io.gen_active          := true.B
+    io.start.ready       := false.B
+    io.mask_idx.ready    := false.B
+    io.load_packet.valid := true.B
+    io.load_packet.bits  := bypass_packet
+    io.gen_active        := true.B
 
   // PACKING case (pass through packer)
   } .elsewhen (state === State.PACKING) {
-    io.start.ready         := packer.io.start.ready
-    io.mask_idx.ready      := false.B
-    io.vdb_data.read_bytes := packer.io.vdb_data.read_bytes
-    io.vdb_data.read_all   := packer.io.vdb_data.read_all
-    io.store_packet.valid  := packer.io.store_packet.valid
-    io.store_packet.bits   := packer.io.store_packet.bits
-    io.gen_active          := packer.io.gen_active
+    io.start.ready       := packer.io.start.ready
+    io.mask_idx.ready    := packer.io.mask.ready
+    io.load_packet.valid := packer.io.load_packet.valid
+    io.load_packet.bits  := packer.io.load_packet.bits
+    io.gen_active        := packer.io.gen_active
 
   // SKIPPING case (pass through skipper)
   } .elsewhen (state === State.SKIPPING) {
-    io.start.ready         := skipper.io.start.ready
-    io.mask_idx.ready      := skipper.io.mask.ready
-    io.vdb_data.read_bytes := skipper.io.vdb_data.read_bytes
-    io.vdb_data.read_all   := skipper.io.vdb_data.read_all
-    io.store_packet.valid  := skipper.io.store_packet.valid
-    io.store_packet.bits   := skipper.io.store_packet.bits
-    io.gen_active          := skipper.io.gen_active
+    io.start.ready       := skipper.io.start.ready
+    io.mask_idx.ready    := skipper.io.mask.ready
+    io.load_packet.valid := skipper.io.load_packet.valid
+    io.load_packet.bits  := skipper.io.load_packet.bits
+    io.gen_active        := skipper.io.gen_active
 
   // WALKING case (pass through walker)
   } .elsewhen (state === State.WALKING) {
-    io.start.ready         := walker.io.start.ready
-    io.mask_idx.ready      := walker.io.index.ready
-    io.vdb_data.read_bytes := walker.io.vdb_data.read_bytes
-    io.vdb_data.read_all   := walker.io.vdb_data.read_all
-    io.store_packet.valid  := walker.io.store_packet.valid
-    io.store_packet.bits   := walker.io.store_packet.bits
-    io.gen_active          := walker.io.gen_active
+    io.start.ready       := walker.io.start.ready
+    io.mask_idx.ready    := walker.io.index.ready
+    io.load_packet.valid := walker.io.load_packet.valid
+    io.load_packet.bits  := walker.io.load_packet.bits
+    io.gen_active        := walker.io.gen_active
 
   // IDLE case (no output but transparent to inputs)
   } .otherwise {
@@ -217,18 +209,16 @@ extends Module with VecLSGenConstants {
       (walkable)   -> walker.io.start.ready,
       (true.B)     -> false.B
     ))
-    io.mask_idx.ready     := PriorityMux(Seq(
+    io.mask_idx.ready    := PriorityMux(Seq(
       (bypassable) -> false.B,
-      (packable)   -> false.B,
+      (packable)   -> packer.io.mask.ready,
       (skipable)   -> skipper.io.mask.ready,
       (walkable)   -> walker.io.index.ready,
       (true.B)     -> false.B
     ))
-    io.vdb_data.read_bytes := 0.U
-    io.vdb_data.read_all   := false.B
-    io.store_packet.valid  := false.B
-    io.store_packet.bits   := DontCare
-    io.gen_active          := false.B
+    io.load_packet.valid := false.B
+    io.load_packet.bits  := DontCare
+    io.gen_active        := false.B
   }
 
   // ======== State Machine ========
@@ -250,14 +240,25 @@ extends Module with VecLSGenConstants {
     when (io.kill) {
       state := State.IDLE
     // end on last packet
-    }.elsewhen (io.store_packet.fire) {
-      when (io.store_packet.bits.last) {
+    }.elsewhen (io.load_packet.fire) {
+      when (io.load_packet.bits.last) {
         state := State.IDLE
       }
     }
   }
 
   // ======== Debug Signals ========
+
+  val seq_id = Wire(UInt(34.W))
+  seq_id := Cat(
+    io.load_packet.bits.sb_id(4, 0),                           // bits 33:29 (5 bits)
+    io.load_packet.bits.el_count(6, 0),                        // bits 28:22 (7 bits)  
+    io.load_packet.bits.el_off(5, 0),                          // bits 21:16 (6 bits)
+    Cat(0.U((11-EL_ID_W).W), io.load_packet.bits.el_id),       // bits 15:5  (11 bits total, padded)
+    io.load_packet.bits.v_reg(4, 0)                            // bits 4:0   (5 bits)
+  )
+
+  dontTouch(seq_id)
 
   switch (state) {
     is (State.IDLE) {
@@ -287,8 +288,8 @@ extends Module with VecLSGenConstants {
     }
   }
 
-  when (io.store_packet.fire) {
-    assert(!io.store_packet.bits.misaligned, "StoreGen: misaligned store at addr = %x\n", io.store_packet.bits.addr)
+  when (io.load_packet.fire) {
+    assert(!io.load_packet.bits.misaligned, "LoadGen: misaligned load at addr = %x\n", io.load_packet.bits.addr)
   }
 
 }

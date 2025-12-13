@@ -1,5 +1,5 @@
 // See LICENSE.TT for license details.
-package boom.exu
+package boom.v3.exu
 
 import chisel3._
 import chisel3.util._
@@ -7,10 +7,10 @@ import chisel3.util._
 import org.chipsalliance.cde.config.Parameters
 import freechips.rocketchip.rocket.{VConfig}
 
-import boom.exu.FUConstants._
-import boom.common._
-import boom.exu._
-import boom.util._
+import boom.v3.exu.FUConstants._
+import boom.v3.common._
+import boom.v3.exu._
+import boom.v3.util._
 
 import chisel3.dontTouch // this is for debugging purposes
 
