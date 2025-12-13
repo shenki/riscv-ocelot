@@ -22,7 +22,7 @@ import chisel3.util._
 
 import org.chipsalliance.cde.config.{Parameters}
 import freechips.rocketchip.rocket.{BP,VType,VConfig}
-import freechips.rocketchip.tile.{XLen, RoCCCoreIO}
+import freechips.rocketchip.tile.{RoCCCoreIO}
 import freechips.rocketchip.tile
 
 import FUConstants._
