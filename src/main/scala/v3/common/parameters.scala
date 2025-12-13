@@ -124,7 +124,6 @@ case class BoomCoreParams(
   val useZba = false
   val useZbb = false
   val useZbs = false
-  override val useVector = false
   override def customCSRs(implicit p: Parameters) = new BoomCustomCSRs
   override val useVector: Boolean = enableVector
   override def vLen: Int = setvLen
