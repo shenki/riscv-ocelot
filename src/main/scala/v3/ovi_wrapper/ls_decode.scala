@@ -138,7 +138,7 @@ extends BoomModule with VecLSGenConstants {
   // ========= Whole Load/Store Decoder ========
 
   val nf_wth = Cat(instNf, instElemSize)
-  val whole_vl = MuxLookup(nf_wth, 0.U, Seq(
+  val whole_vl = MuxLookup(nf_wth, 0.U)(Seq(
     0.U  -> (VLEN_BYTES.U),       // nf=0, width=00 (8bit):  1*VLEN/8
     5.U  -> (VLEN_BYTES.U >> 1),  // nf=0, width=01 (16bit): 1*VLEN/16
     6.U  -> (VLEN_BYTES.U >> 2),  // nf=0, width=10 (32bit): 1*VLEN/32
@@ -157,7 +157,7 @@ extends BoomModule with VecLSGenConstants {
     63.U -> (VLEN_BYTES.U)        // nf=7, width=11 (64bit): 8*VLEN/64
   ))
 
-  val whole_vlmul = MuxLookup(instNf, 0.U, Seq(
+  val whole_vlmul = MuxLookup(instNf, 0.U)(Seq(
     0.U -> 0.U,  // 1 register  (log2(1) = 0)
     1.U -> 1.U,  // 2 registers (log2(2) = 1)  
     3.U -> 2.U,  // 4 registers (log2(4) = 2)
@@ -176,7 +176,7 @@ extends BoomModule with VecLSGenConstants {
   io.out.dec_info.base_v_reg := instVldDest  // For loads: vd[4:0], For stores: vs3[4:0] (same bit position)
   
   // vl/evl (Vector Length) - with special cases for both loads and stores
-  io.out.dec_info.vl := MuxLookup(Cat(isWhole, isMaskLS), vtype_vl, Seq(
+  io.out.dec_info.vl := MuxLookup(Cat(isWhole, isMaskLS), vtype_vl)(Seq(
     Cat(true.B, false.B)  -> whole_vl,        // Whole register: NFIELDS * VLEN / EEW
     Cat(false.B, true.B)  -> ((vtype_vl + 7.U) >> 3),  // Mask: ceil(vl/8)
     Cat(false.B, false.B) -> vtype_vl        // Normal: vl CSR value
@@ -185,7 +185,7 @@ extends BoomModule with VecLSGenConstants {
   io.out.dec_info.vstart := vtype_vstart
   
   // eew_enc (Encoded Effective Element Width)
-  io.out.dec_info.eew_enc := MuxLookup(Cat(isMaskLS, isIndex), instWidth, Seq(
+  io.out.dec_info.eew_enc := MuxLookup(Cat(isMaskLS, isIndex), instWidth)(Seq(
     Cat(true.B, false.B)  -> 0.U,             // Mask: fixed at 8 bits (encoded as 0)
     Cat(false.B, true.B)  -> vtype_vsew,      // Indexed: config sew value
     Cat(false.B, false.B) -> instWidth        // Others: data width from instruction
@@ -195,7 +195,7 @@ extends BoomModule with VecLSGenConstants {
   val emul_normal = vtype_vlmul + instWidth - vtype_vsew  // EMUL = LMUL * (EEW / SEW) in log domain
   val eff_emul_normal = Mux(emul_normal(2), 0.U, emul_normal(1, 0)) // effective positive value
   val eff_vtype_vlmul = Mux(vtype_vlmul(2), 0.U, vtype_vlmul(1, 0)) // effective positive value
-  io.out.dec_info.emul_enc := MuxLookup(Cat(isWhole, isIndex, isMaskLS), vtype_vlmul, Seq(
+  io.out.dec_info.emul_enc := MuxLookup(Cat(isWhole, isIndex, isMaskLS), vtype_vlmul)(Seq(
     Cat(true.B, false.B, false.B)  -> whole_vlmul,     // Whole:   NF derived
     Cat(false.B, true.B, false.B)  -> eff_vtype_vlmul, // Indexed: LMUL from vtype CSR
     Cat(false.B, false.B, true.B)  -> 0.U,             // Masked:  EMUL = 0 (fixed)
@@ -205,7 +205,7 @@ extends BoomModule with VecLSGenConstants {
   // Stride detection and outputs (for both loads and stores)
   io.out.dec_info.is_good_stride := strideIs1 || strideIs2 || strideIs4
   io.out.dec_info.stride_dir     := Mux((isWhole || isUnit), false.B, strideIsNeg)        // 0: positive, 1: negative (force positive for whole and unit)
-  io.out.dec_info.stride         := MuxLookup(Cat(isUnit, isWhole), rs2_data.asSInt, Seq( // need to force the stride value in case of unit stride (rs2 data isnt the right value)
+  io.out.dec_info.stride         := MuxLookup(Cat(isUnit, isWhole), rs2_data.asSInt)(Seq( // need to force the stride value in case of unit stride (rs2 data isnt the right value)
     Cat(true.B, false.B)  -> (seg_count << instWidth).zext.asSInt,    // for unit stride, force the stride to be the seg*eew
     Cat(false.B, true.B)  -> (1.U << instWidth).zext.asSInt, // (chisel tries to find the effective width then extend casuing in negative so force zero extend)
     Cat(false.B, false.B) -> rs2_data.asSInt                 // in other cases, when stride is required, use the rs2 field
@@ -213,7 +213,7 @@ extends BoomModule with VecLSGenConstants {
   io.out.dec_info.stride_is_1 := strideIs1
 
   // stride_enc: log2 of stride magnitude for good strides
-  io.out.dec_info.stride_enc := MuxLookup(Cat(strideIs4, strideIs2, strideIs1), 0.U, Seq(
+  io.out.dec_info.stride_enc := MuxLookup(Cat(strideIs4, strideIs2, strideIs1), 0.U)(Seq(
     Cat(false.B, false.B, true.B) -> 0.U,   // stride = 1*EEW
     Cat(false.B, true.B, false.B) -> 1.U,   // stride = 2*EEW  
     Cat(true.B, false.B, false.B) -> 2.U    // stride = 4*EEW
