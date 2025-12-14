@@ -100,6 +100,7 @@ case class BoomCoreParams(
   trace: Boolean = false,
   enableVector: Boolean = false,
   setvLen: Int = 128,
+  seteLen: Int = 64,
   setvMemDataBits: Int = 64,
 
   /* debug stuff */
@@ -127,6 +128,7 @@ case class BoomCoreParams(
   override def customCSRs(implicit p: Parameters) = new BoomCustomCSRs
   override val useVector: Boolean = enableVector
   override def vLen: Int = setvLen
+  override def eLen: Int = seteLen
   override def vMemDataBits: Int = setvMemDataBits
 
 }

@@ -407,7 +407,9 @@ class LSU(implicit p: Parameters, edge: TLEdgeOut) extends BoomModule()(p)
   io.core.VGen.resp.bits.data := 0.U 
   // mask interface
   io.core.VGen.resp.bits.isMask := false.B 
-  io.core.VGen.resp.bits.Mask := 0.U 
+  io.core.VGen.resp.bits.Mask := 0.U
+  // uop initialization - default to DontCare, will be overridden when conditions are true
+  io.core.VGen.resp.bits.uop := DontCare 
 
     
 
@@ -1862,6 +1864,7 @@ class LSU(implicit p: Parameters, edge: TLEdgeOut) extends BoomModule()(p)
           when(dlq(io.dmem.resp(w).bits.uop.ldq_idx).bits.executed){
              dlq(io.dmem.resp(w).bits.uop.ldq_idx).bits.succeeded := true.B
              vldata_back := true.B 
+             io.core.VGen.resp.bits.uop := io.dmem.resp(w).bits.uop
              // seq Id 
              io.core.VGen.resp.bits.elemID := dlq(io.dmem.resp(w).bits.uop.ldq_idx).bits.elemID
              io.core.VGen.resp.bits.elemOffset := dlq(io.dmem.resp(w).bits.uop.ldq_idx).bits.elemOffset 
@@ -2104,6 +2107,7 @@ class LSU(implicit p: Parameters, edge: TLEdgeOut) extends BoomModule()(p)
     when (dsq(dsq_head).bits.last) {
       dsq_finished := true.B
       sbIdDoneSt := dsq(dsq_head).bits.sbId
+      io.core.VGen.resp.bits.uop := dsq(dsq_head).bits.uop
       stq(dsq(dsq_head).bits.uop.stq_idx).bits.succeeded := true.B 
       when ((stq_v_head =/= stq_tail) && (stq_v_head === dsq(dsq_head).bits.uop.stq_idx)) {
         stq_v_head := WrapInc(stq_v_head, numStqEntries)
@@ -2118,6 +2122,7 @@ class LSU(implicit p: Parameters, edge: TLEdgeOut) extends BoomModule()(p)
     when (dlq(dlq_head).bits.last) {
       dlq_finished := true.B
       sbIdDoneLd := dlq(dlq_head).bits.sbId
+      io.core.VGen.resp.bits.uop := dlq(dlq_head).bits.uop
       ldq(dlq(dlq_head).bits.uop.ldq_idx).bits.succeeded := true.B 
       ldq(dlq(dlq_head).bits.uop.ldq_idx).bits.executed := true.B
       

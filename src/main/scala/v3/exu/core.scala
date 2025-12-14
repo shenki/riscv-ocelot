@@ -1134,6 +1134,12 @@ class BoomCore()(implicit p: Parameters) extends BoomModule
     // config updates
     csr.io.vector.get.set_vtype := exe_units.vec_exe_unit.io.ovi.set_vtype
     csr.io.vector.get.set_vl := exe_units.vec_exe_unit.io.ovi.set_vl
+    // set_vconfig combines vtype and vl
+    // When vtype is being set, we should also set vconfig with the computed vl
+    csr.io.vector.get.set_vconfig.valid := exe_units.vec_exe_unit.io.ovi.set_vtype.valid
+    csr.io.vector.get.set_vconfig.bits.vtype := exe_units.vec_exe_unit.io.ovi.set_vtype.bits
+    // Use the computed vl from set_vl.bits (vl is always computed, even if set_vl.valid is false)
+    csr.io.vector.get.set_vconfig.bits.vl := exe_units.vec_exe_unit.io.ovi.set_vl.bits
     // vstart update
     // reset vstart after VPU issue with non-zero vstart
     when (exe_units.vec_exe_unit.io.ovi.reset_vstart) {

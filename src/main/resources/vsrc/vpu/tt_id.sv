@@ -363,7 +363,7 @@ if (INCL_VEC == 1) begin
    if(~i_reset_n) begin
       instrn_id_replay <= '0;
       id_sb_id_replay <= '0;
-      id_state_replay <= '0;
+      id_state_replay <= tt_briscv_pkg::INVALID;
       id_ex_pc_replay <= '0;
       id_csr_replay <= '0;
       id_replay_type <= `BRISCV_REPLAY_TYPE_NONE;

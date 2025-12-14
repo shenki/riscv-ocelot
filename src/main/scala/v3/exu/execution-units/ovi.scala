@@ -151,7 +151,16 @@ class VecConfigUnit(implicit p: Parameters) extends BoomModule
 
   io.resp.bits.uop          := io.req.bits.uop
   io.resp.bits.data         := vl
+  io.resp.bits.predicated   := false.B
   io.resp.bits.fflags.valid := false.B
+  io.resp.bits.fflags.bits.uop := io.req.bits.uop
+  io.resp.bits.fflags.bits.flags := 0.U
+  io.resp.bits.addr         := DontCare
+  io.resp.bits.mxcpt.valid  := false.B
+  io.resp.bits.mxcpt.bits   := DontCare
+  io.resp.bits.sfence.valid := false.B
+  io.resp.bits.sfence.bits  := DontCare
+  io.resp.bits.last         := true.B
 
   io.set_vtype.valid        := io.resp.valid
   io.set_vtype.bits         := vtype
